@@ -17,5 +17,8 @@
     "tscircuit": "^0.0.3315",
     "typescript": "5.9.3"
   },
-  "exports": "./src/index.ts"
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "circuit-json": "0.0.564"
+  }
 }

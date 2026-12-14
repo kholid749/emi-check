@@ -1,3 +1,4 @@
+import { failure } from "./emi-error"
 export type Field = {
   quantity: "E" | "H"
   file: string
@@ -23,7 +24,7 @@ export function fieldPeaks(field: Field, data: Int16Array) {
     !Number.isFinite(scale) ||
     scale <= 0
   )
-    throw new Error("Invalid frequency-domain field volume")
+    throw failure("invalid_results", "Invalid frequency-domain field volume")
   return frames.map(({ f }, frame) => {
     let max = 0
     let index = 0

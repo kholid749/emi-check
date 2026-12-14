@@ -249,7 +249,7 @@ test.skipIf(!process.env.OPENEMS_GUI || !process.env.OPENEMS_PYTHON)(
       )
       const partial = await run(1500)
       expect(partial.code).toBe(1)
-      expect(partial.message).toContain("decay target")
+      expect(partial.message).toContain("convergence_failed: ")
       expect(partial.report.jobs[0].hitStepLimit).toBe(true)
     } finally {
       await rm(dir, { recursive: true })
