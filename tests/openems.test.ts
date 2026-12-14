@@ -1,12 +1,12 @@
 import { compareMeshes, probe } from "../src/convergence"
 import { expect, test } from "bun:test"
-import { fieldPeaks, summarize } from "../src/openems"
+import { type Field, fieldPeaks, summarize } from "../src/openems"
 import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 
-const field = {
-  quantity: "E" as const,
+const field: Field = {
+  quantity: "E",
   file: "E.bin",
   components: 6,
   x: [1, 2],
@@ -25,10 +25,17 @@ test("combines complex vector components and decodes x-fastest positions per fre
     { frequencyHz: 1e8, peakMagnitude: 2.5, positionMm: [2, 3, 6] },
     { frequencyHz: 5e8, peakMagnitude: 5, positionMm: [1, 4, 5] },
   ])
+})
+
+test("rejects a truncated field volume", () => {
   expect(() => fieldPeaks(field, data.slice(1))).toThrow("volume")
 })
 
-test("keeps solver limits visible and rejects incomplete E/H results", async () => {
+const magneticField: Field = { ...field, quantity: "H", file: "H.bin" }
+const completedLog =
+  "RunFDTD: end-criteria of -40.00dB reached after 133988 timesteps (-40.08dB)"
+
+async function summarizeFixture(log: string, fields = [field, magneticField]) {
   const dir = await mkdtemp(join(tmpdir(), "emi-fields-"))
   try {
     await Bun.write(join(dir, "plan.json"), "{}")
@@ -39,60 +46,70 @@ test("keeps solver limits visible and rejects incomplete E/H results", async () 
         dumps: ["E", "H"].map((quantity) => ({ quantity, freqs: [1e8, 5e8] })),
       }),
     )
-    await Bun.write(
-      join(dir, "solver.log"),
-      "Warning: Unused primitive\nWarning: Unused primitive\nRunFDTD: Warning: Max. number of timesteps was reached before the end-criteria\nTime for 50000 iterations with 273240.00 cells",
-    )
-    const fields = [field, { ...field, quantity: "H", file: "H.bin" }]
+    await Bun.write(join(dir, "solver.log"), log)
     for (const f of fields)
       await Bun.write(join(dir, f.file), new Uint8Array(data.buffer))
-    const write = () =>
-      Bun.write(
-        join(dir, "results.json"),
-        JSON.stringify({
-          fields: { 1: fields },
-          runs: [{ seconds: 123 }],
-          freq: [1e8, 5e8],
-          s: { "1_1": { re: [0, 1.002], im: [0, 0] } },
-          zin: { 1: { re: [50, 100], im: [0, 0] } },
-        }),
-      )
-    await write()
-    expect(await summarize(dir)).toMatchObject({
-      iterations: 50000,
-      solverCells: 273240,
-      finalDecayDb: null,
-      hitStepLimit: true,
-      reachedDecayTarget: false,
-      maxS11: 1.002,
-      unusedPrimitives: 2,
-      seconds: 123,
-    })
-    const log = join(dir, "solver.log")
     await Bun.write(
-      log,
-      "RunFDTD: end-criteria of -40.00dB reached after 6513 timesteps (-nandB)",
+      join(dir, "results.json"),
+      JSON.stringify({
+        fields: { 1: fields },
+        runs: [{ seconds: 123 }],
+        freq: [1e8, 5e8],
+        s: { "1_1": { re: [0, 1.002], im: [0, 0] } },
+        zin: { 1: { re: [50, 100], im: [0, 0] } },
+      }),
     )
-    await expect(summarize(dir)).rejects.toThrow("Non-finite")
-    await Bun.write(log, "[@ 2s] Timestep: 4342 || Energy: ~  -nan (-  nandB)")
-    await expect(summarize(dir)).rejects.toThrow("Non-finite")
-    await Bun.write(
-      log,
-      "RunFDTD: end-criteria of -40.00dB reached after 133988 timesteps (-40.08dB)",
-    )
-    expect(await summarize(dir)).toMatchObject({
-      finalDecayDb: -40.08,
-      reachedDecayTarget: true,
-    })
-    fields[1] = { ...fields[1], frames: [{ f: 1e8 }] }
-    await write()
-    await expect(summarize(dir)).rejects.toThrow("frequencies")
-    fields.pop()
-    await write()
-    await expect(summarize(dir)).rejects.toThrow("Missing H")
+    return await summarize(dir)
   } finally {
     await rm(dir, { recursive: true })
   }
+}
+
+test("reports the timestep limit and solver warnings without claiming decay", async () => {
+  const summary = await summarizeFixture(
+    "Warning: Unused primitive\nWarning: Unused primitive\nRunFDTD: Warning: Max. number of timesteps was reached before the end-criteria\nTime for 50000 iterations with 273240.00 cells",
+  )
+  expect(summary).toMatchObject({
+    iterations: 50000,
+    solverCells: 273240,
+    finalDecayDb: null,
+    hitStepLimit: true,
+    reachedDecayTarget: false,
+    maxS11: 1.002,
+    unusedPrimitives: 2,
+    seconds: 123,
+  })
+})
+
+test("rejects non-finite final decay even when openEMS reports success", async () => {
+  const log =
+    "RunFDTD: end-criteria of -40.00dB reached after 6513 timesteps (-nandB)"
+  await expect(summarizeFixture(log)).rejects.toThrow("Non-finite")
+})
+
+test("rejects non-finite energy during a timestep", async () => {
+  const log = "[@ 2s] Timestep: 4342 || Energy: ~  -nan (-  nandB)"
+  await expect(summarizeFixture(log)).rejects.toThrow("Non-finite")
+})
+
+test("reports the final decay when the solver reaches the target", async () => {
+  expect(await summarizeFixture(completedLog)).toMatchObject({
+    finalDecayDb: -40.08,
+    reachedDecayTarget: true,
+  })
+})
+
+test("rejects an H volume missing a requested frequency", async () => {
+  const incomplete = { ...magneticField, frames: [{ f: 1e8 }] }
+  await expect(
+    summarizeFixture(completedLog, [field, incomplete]),
+  ).rejects.toThrow("frequencies")
+})
+
+test("rejects results missing the H volume", async () => {
+  await expect(summarizeFixture(completedLog, [field])).rejects.toThrow(
+    "Missing H",
+  )
 })
 
 test.skipIf(!process.env.OPENEMS_GUI)(
