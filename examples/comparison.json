@@ -1,0 +1,5 @@
+{
+  "heightMm": 2,
+  "side": 21,
+  "tolerance": { "impedance": 0.05, "field": 0.1 }
+}

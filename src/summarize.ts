@@ -21,7 +21,7 @@ export async function summarize(dir: string) {
       if (
         !requested?.length ||
         field.frames.length !== requested.length ||
-        requested.some((f, i) => Math.abs(field.frames[i].f - f) > f * 1e-6)
+        requested.some((f, i) => field.frames[i].f !== f)
       )
         throw new Error(`Unexpected ${quantity} field frequencies in ${dir}`)
       const bytes = await Bun.file(join(dir, field.file)).arrayBuffer()
@@ -50,13 +50,9 @@ export async function summarize(dir: string) {
     0,
   )
   const portSamples = peaks[0].samples.map(({ frequencyHz }) => {
-    const i = freq.reduce(
-      (best, f, j) =>
-        Math.abs(f - frequencyHz) < Math.abs(freq[best] - frequencyHz)
-          ? j
-          : best,
-      0,
-    )
+    const i = freq.indexOf(frequencyHz)
+    if (i < 0)
+      throw new Error("Missing exact port sample at " + frequencyHz + " Hz")
     return {
       frequencyHz: freq[i],
       impedanceOhm: { re: impedance.re[i], im: impedance.im[i] },

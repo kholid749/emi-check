@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           mkdir openems-gui
-          curl -fsSL --retry 3 https://codeload.github.com/tscircuit/openems-gui/tar.gz/efeb3dc8b4571bd77cd42119b2738be4d1a31b84 |
+          curl -fsSL --retry 3 https://codeload.github.com/tscircuit/openems-gui/tar.gz/fe89c7365da94500f081296f93db66436405a1d1 |
             tar -xz --strip-components=1 -C openems-gui
           curl -fsSL --retry 3 https://github.com/tscircuit/openems-gui/releases/download/engine-v0.37.0-1/openems-engine-linux-x64.tar.gz -o engine.tar.gz
           echo "f2779224105cc27e859e6eb1e251a0c6309d77f879856d3fb9d20180a534784a  engine.tar.gz" | sha256sum --check

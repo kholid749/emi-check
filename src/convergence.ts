@@ -80,15 +80,36 @@ async function read(dir: string) {
   }
 }
 
-export async function compareMeshes(coarseDir: string, fineDir: string) {
+type Criteria = {
+  heightMm: number
+  side: number
+  tolerance: { impedance: number; field: number }
+}
+
+export async function compareMeshes(
+  coarseDir: string,
+  fineDir: string,
+  criteria: Criteria,
+) {
+  const { heightMm, side, tolerance } = criteria ?? {}
+  if (
+    !Number.isFinite(heightMm) ||
+    heightMm < 0 ||
+    !Number.isSafeInteger(side) ||
+    side < 2 ||
+    ![tolerance?.impedance, tolerance?.field].every(
+      (v) => Number.isFinite(v) && v >= 0,
+    )
+  )
+    throw new Error(
+      "Supply heightMm, side >= 2 and non-negative impedance and field tolerances",
+    )
   const [a, b] = await Promise.all([read(coarseDir), read(fineDir)])
   if (!isDeepStrictEqual(a.model, b.model))
     throw new Error("Board geometry, source, loads or sweep changed")
   if (!(a.meshRes > b.meshRes && a.summary.stats.cells < b.summary.stats.cells))
     throw new Error("Expected a finer mesh")
   const { start, stop } = b.model.physics.substrate
-  const heightMm = 2
-  const side = 21
   const ports: {
     frequencyHz: number
     impedanceOhm: { re: number; im: number }
@@ -131,7 +152,6 @@ export async function compareMeshes(coarseDir: string, fineDir: string) {
       hError: errors[1],
     }
   })
-  const tolerance = { impedance: 0.05, field: 0.1 }
   const withinTolerance = samples.every(
     ({ impedanceError, eError, hError }) =>
       impedanceError <= tolerance.impedance &&
@@ -151,9 +171,15 @@ export async function compareMeshes(coarseDir: string, fineDir: string) {
 
 if (import.meta.main) {
   const dirs = Bun.argv.slice(2)
-  if (dirs.length !== 2)
-    throw new Error("Specify coarse and fine source directories")
-  const result = await compareMeshes(dirs[0], dirs[1])
+  if (dirs.length !== 3)
+    throw new Error(
+      "Specify coarse and fine source directories and criteria JSON",
+    )
+  const result = await compareMeshes(
+    dirs[0],
+    dirs[1],
+    await Bun.file(dirs[2]).json(),
+  )
   console.log(JSON.stringify(result, null, 2))
   if (!result.withinTolerance) process.exitCode = 1
 }

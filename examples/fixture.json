@@ -1,0 +1,36 @@
+{
+  "model": {
+    "basis": "Synthetic two-capacitor regression fixture. Ideal conductors, homogeneous constant conductivity, no hardware claim.",
+    "layerZMm": [1.6, 0],
+    "epsR": 4.4,
+    "dielectricConductivitySm": 0.015,
+    "copper": { "model": "pec" },
+    "excitation": "gaussian-dc",
+    "boundary": "PML_8",
+    "marginXY": 10,
+    "marginZ": 10,
+    "cellsPerWavelength": 15,
+    "substrateCells": 4,
+    "fieldHeightMm": 4.8,
+    "fieldStrideXY": 1,
+    "endCriteriaDb": -40,
+    "freqPoints": 401,
+    "portStartHz": 1
+  },
+  "uniformXY": false,
+  "snapPassives": false,
+  "verifyConnectivity": false,
+  "timestepFactor": 1,
+  "meshRes": 0.4,
+  "fStopGHz": 6,
+  "freqsGHz": [0.1, 0.5, 1],
+  "threads": 2,
+  "maxTimesteps": 50000,
+  "sources": [
+    {
+      "pads": ["C1.pin1", "C1.pin2"],
+      "impedance": 50,
+      "components": { "C1": "port", "C2": "ideal" }
+    }
+  ]
+}
