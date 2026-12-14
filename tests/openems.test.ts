@@ -1,3 +1,5 @@
+import fixture from "../examples/fixture.json"
+import criteria from "../examples/comparison.json"
 import { compareMeshes, probe } from "../src/convergence"
 import { expect, test } from "bun:test"
 import { type Field, fieldPeaks, summarize } from "../src/openems"
@@ -35,7 +37,11 @@ const magneticField: Field = { ...field, quantity: "H", file: "H.bin" }
 const completedLog =
   "RunFDTD: end-criteria of -40.00dB reached after 133988 timesteps (-40.08dB)"
 
-async function summarizeFixture(log: string, fields = [field, magneticField]) {
+async function summarizeFixture(
+  log: string,
+  fields = [field, magneticField],
+  freq = [1e8, 5e8],
+) {
   const dir = await mkdtemp(join(tmpdir(), "emi-fields-"))
   try {
     await Bun.write(join(dir, "plan.json"), "{}")
@@ -54,7 +60,7 @@ async function summarizeFixture(log: string, fields = [field, magneticField]) {
       JSON.stringify({
         fields: { 1: fields },
         runs: [{ seconds: 123 }],
-        freq: [1e8, 5e8],
+        freq,
         s: { "1_1": { re: [0, 1.002], im: [0, 0] } },
         zin: { 1: { re: [50, 100], im: [0, 0] } },
       }),
@@ -126,11 +132,18 @@ test.skipIf(!process.env.OPENEMS_GUI)(
       await Bun.write(
         config,
         JSON.stringify({
+          ...fixture,
+          paddingMm: 2,
+          passiveRadiusMm: 5,
           meshRes: 0.3,
           maxTimesteps: 50000,
           fStopGHz: 6,
           freqsGHz: [1],
           sources: ["C1", "C2"].map((name) => ({
+            components: {
+              C1: name === "C1" ? "port" : "ideal",
+              C2: name === "C2" ? "port" : "ideal",
+            },
             pads: [name + ".pin1", name + ".pin2"],
             impedance: 50,
             region,
@@ -185,12 +198,9 @@ test.skipIf(!process.env.OPENEMS_GUI || !process.env.OPENEMS_PYTHON)(
         await Bun.write(
           config,
           JSON.stringify({
+            ...fixture,
             meshRes,
-            fStopGHz: 6,
-            freqsGHz: [0.1, 0.5, 1],
-            threads: 2,
             maxTimesteps,
-            sources: [{ pads: ["C1.pin1", "C1.pin2"], impedance: 50 }],
           }),
         )
         const proc = Bun.spawn(
@@ -229,9 +239,14 @@ test.skipIf(!process.env.OPENEMS_GUI || !process.env.OPENEMS_PYTHON)(
       expect(refined.code, refined.message).toBe(0)
       const coarse = join(solved.output, "source-1")
       const fine = join(refined.output, "source-1")
-      const comparison = await compareMeshes(coarse, fine)
+      const comparison = await compareMeshes(coarse, fine, criteria)
       expect(comparison.samples).toHaveLength(3)
-      await expect(compareMeshes(fine, coarse)).rejects.toThrow("finer mesh")
+      expect(comparison.withinTolerance).toBe(true)
+      for (const sample of comparison.samples)
+        expect(sample.portHz).toBe(sample.fieldHz)
+      await expect(compareMeshes(fine, coarse, criteria)).rejects.toThrow(
+        "finer mesh",
+      )
       const partial = await run(1500)
       expect(partial.code).toBe(1)
       expect(partial.message).toContain("decay target")
@@ -254,4 +269,22 @@ test("interpolates complex fields at a fixed physical position", () => {
   ])
   expect(probe(field, data, 1, [1, 4, 5])).toEqual([-5, 0, 0, 0, 0, 0])
   expect(() => probe(field, data, 0, [1, 4, 7])).toThrow("outside")
+})
+
+test("a nearby port frequency cannot substitute for the requested sample", async () => {
+  await expect(
+    summarizeFixture(completedLog, undefined, [1.05e8, 5e8]),
+  ).rejects.toThrow("exact port sample")
+})
+
+test("mesh comparison requires an explicit sampling plane and tolerances", async () => {
+  await expect(
+    compareMeshes("a", "b", { ...criteria, side: 1 }),
+  ).rejects.toThrow("side")
+  await expect(
+    compareMeshes("a", "b", {
+      ...criteria,
+      tolerance: { ...criteria.tolerance, field: -1 },
+    }),
+  ).rejects.toThrow("tolerances")
 })

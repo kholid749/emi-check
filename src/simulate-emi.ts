@@ -1,5 +1,6 @@
 import { mkdir, open } from "node:fs/promises"
 import { join, resolve } from "node:path"
+import { isDeepStrictEqual } from "node:util"
 import { summarize } from "./summarize"
 
 export async function simulateEmi(
@@ -26,6 +27,7 @@ export async function simulateEmi(
       sourceNumber > sources.length)
   )
     throw new Error("Source number must be between 1 and " + sources.length)
+  const plans = []
   const out = resolve(output)
   await mkdir(out, { recursive: true })
   if (await Bun.file(join(out, "report.json")).exists())
@@ -51,6 +53,9 @@ export async function simulateEmi(
       ...source,
       region: mode === "full" ? null : mode === "auto" ? "auto" : source.region,
     }
+    if (!job.model) throw new Error("Supply model for source " + (i + 1))
+    if (!job.components)
+      throw new Error("Supply components for source " + (i + 1))
     await Bun.write(spec, JSON.stringify(job, null, 2))
     const planner = Bun.spawn(
       [
@@ -60,10 +65,25 @@ export async function simulateEmi(
         spec,
         dir,
       ],
-      { stderr: "inherit", stdout: "inherit" },
+      { stderr: "pipe", stdout: "inherit" },
     )
-    if (await planner.exited) throw new Error(`Planning failed for ${dir}`)
-    let result = await Bun.file(join(dir, "plan.json")).json()
+    const diagnostics = await new Response(planner.stderr).text()
+    if (await planner.exited)
+      throw new Error(`Planning failed for ${dir}\n${diagnostics}`)
+    if (diagnostics) console.error(diagnostics)
+    const plan = await Bun.file(join(dir, "plan.json")).json()
+    if (
+      !isDeepStrictEqual(plan.model, job.model) ||
+      !isDeepStrictEqual(plan.components, job.components)
+    )
+      throw new Error(
+        "Planner did not confirm model and components. Check OPENEMS_GUI revision.",
+      )
+    plans.push({ dir, job, plan })
+  }
+  // Check every selected source before starting a potentially expensive solve.
+  for (const { dir, job, plan } of plans) {
+    let result = plan
     if (!planOnly) {
       const log = join(dir, "solver.log")
       console.error(`Solving ${dir} (${result.stats.cells} cells). See ${log}`)
