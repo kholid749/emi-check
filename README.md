@@ -9,7 +9,7 @@ Install Bun and an openEMS Python environment with CSXCAD, NumPy and h5py. Use t
 ```sh
 bun install --frozen-lockfile
 git clone https://github.com/tscircuit/openems-gui.git ../openems-gui
-git -C ../openems-gui checkout fe89c7365da94500f081296f93db66436405a1d1
+git -C ../openems-gui checkout 90bb9b102f27453eff9e57674628108271f8f7b5
 export OPENEMS_GUI="$(cd ../openems-gui && pwd)"
 export OPENEMS_PYTHON=/path/to/openems-engine/bin/python3
 bun -e 'import {makeBoard} from "./tests/board"; await Bun.write("board.json", JSON.stringify(await makeBoard()))'
