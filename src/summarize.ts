@@ -1,11 +1,19 @@
+import { asEmiError, failure } from "./emi-error"
 import { join } from "node:path"
 import { type Field, fieldPeaks } from "./field-peaks"
 
 export async function summarize(dir: string) {
+  return readSummary(dir).catch((error) => {
+    throw asEmiError(error, "invalid_results", dir)
+  })
+}
+
+async function readSummary(dir: string) {
   const log = await Bun.file(join(dir, "solver.log")).text()
   // openEMS can exit zero and print "end-criteria ... reached" on NaN.
   if (/^(?:.*Energy:|RunFDTD:).*?(?:nan|inf(?:inity)?)(?:dB|\b)/im.test(log))
-    throw new Error(
+    throw failure(
+      "invalid_results",
       `Non-finite openEMS energy in ${dir}. Discard these fields and review the mesh and component models.`,
     )
   const results = await Bun.file(join(dir, "results.json")).json()
@@ -14,7 +22,8 @@ export async function summarize(dir: string) {
   const peaks = await Promise.all(
     ["E", "H"].map(async (quantity) => {
       const field = fields.find((f) => f.quantity === quantity)
-      if (!field) throw new Error(`Missing ${quantity} volume in ${dir}`)
+      if (!field)
+        throw failure("invalid_results", `Missing ${quantity} volume in ${dir}`)
       const requested: number[] = sim.dumps.find(
         (d: Field) => d.quantity === quantity,
       )?.freqs
@@ -23,7 +32,10 @@ export async function summarize(dir: string) {
         field.frames.length !== requested.length ||
         requested.some((f, i) => field.frames[i].f !== f)
       )
-        throw new Error(`Unexpected ${quantity} field frequencies in ${dir}`)
+        throw failure(
+          "invalid_results",
+          `Unexpected ${quantity} field frequencies in ${dir}`,
+        )
       const bytes = await Bun.file(join(dir, field.file)).arrayBuffer()
       return { quantity, samples: fieldPeaks(field, new Int16Array(bytes)) }
     }),
@@ -43,7 +55,7 @@ export async function summarize(dir: string) {
       (a) => a.length === freq.length && a.every(Number.isFinite),
     )
   )
-    throw new Error(`Invalid openEMS port sweep in ${dir}`)
+    throw failure("invalid_results", `Invalid openEMS port sweep in ${dir}`)
   const maxS11 = freq.reduce(
     (max, _, i) =>
       Math.max(max, Math.hypot(reflection.re[i], reflection.im[i])),
@@ -52,7 +64,10 @@ export async function summarize(dir: string) {
   const portSamples = peaks[0].samples.map(({ frequencyHz }) => {
     const i = freq.indexOf(frequencyHz)
     if (i < 0)
-      throw new Error("Missing exact port sample at " + frequencyHz + " Hz")
+      throw failure(
+        "invalid_results",
+        "Missing exact port sample at " + frequencyHz + " Hz",
+      )
     return {
       frequencyHz: freq[i],
       impedanceOhm: { re: impedance.re[i], im: impedance.im[i] },

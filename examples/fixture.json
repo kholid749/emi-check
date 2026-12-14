@@ -1,8 +1,8 @@
 {
   "model": {
-    "basis": "Synthetic two-capacitor regression fixture. Ideal conductors, homogeneous constant conductivity, no hardware claim.",
-    "layerZMm": [1.6, 0],
-    "epsR": 4.4,
+    "basis": "Synthetic two-capacitor regression fixture. JLC standard preset core, ideal sheets on dielectric faces, synthetic constant conductivity, no hardware claim.",
+    "layerZMm": [1.43, 0],
+    "epsR": 4.42,
     "dielectricConductivitySm": 0.015,
     "copper": { "model": "pec" },
     "excitation": "gaussian-dc",

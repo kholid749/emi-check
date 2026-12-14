@@ -1,9 +1,16 @@
 import { RootCircuit } from "tscircuit"
 
-export async function makeBoard() {
+export async function makeBoard(withStackup = true) {
   const circuit = new RootCircuit()
   circuit.add(
-    <board width="16mm" height="10mm">
+    <board
+      fabricatorPreset={withStackup ? "jlcpcb_standard" : undefined}
+      layers={2}
+      thickness="1.6mm"
+      material="fr4"
+      width="16mm"
+      height="10mm"
+    >
       <capacitor
         name="C1"
         capacitance="10pF"

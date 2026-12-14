@@ -1,3 +1,4 @@
+import { reportError } from "./emi-error"
 import { parseArgs } from "node:util"
 import { simulateEmi } from "./openems"
 
@@ -53,6 +54,5 @@ try {
     )
   }
 } catch (error) {
-  console.error("emi-check:", error instanceof Error ? error.message : error)
-  process.exitCode = 1
+  reportError(error)
 }

@@ -9,7 +9,7 @@ Install Bun and an openEMS Python environment with CSXCAD, NumPy and h5py. Use t
 ```sh
 bun install --frozen-lockfile
 git clone https://github.com/tscircuit/openems-gui.git ../openems-gui
-git -C ../openems-gui checkout 90bb9b102f27453eff9e57674628108271f8f7b5
+git -C ../openems-gui checkout 64a08c33972dd13b3efc8a41e21a0f913c42ceed
 export OPENEMS_GUI="$(cd ../openems-gui && pwd)"
 export OPENEMS_PYTHON=/path/to/openems-engine/bin/python3
 bun -e 'import {makeBoard} from "./tests/board"; await Bun.write("board.json", JSON.stringify(await makeBoard()))'
@@ -45,3 +45,27 @@ bun src/convergence.ts runs/full/source-1 runs/fine/source-1 examples/comparison
 ```
 
 The third argument is required. Specify the observation height above the top layer in mm, the number of points per side and acceptable relative errors for impedance and fields. The example criteria belong to the synthetic fixture. The command compares complex impedance and interpolated E/H vectors using the finer run as reference. It exits unsuccessfully outside tolerance. Passing demonstrates numerical agreement at the sampled points. Hardware accuracy requires independent validation.
+
+## Handling errors
+
+Circuit JSON can describe a board without a stackup. Both EMI planning and solving require one `pcb_stackup` linked by `pcb_board_id`. The TSX fixture uses `fabricatorPreset="jlcpcb_standard"` to emit it. Supply an explicit simulation model as well. Stackup checks cover copper count and order, dielectric separation, declared permittivity and finite-sheet copper properties. The solver still uses your explicit sheet elevations and homogeneous conductivity. Check their physical basis separately.
+
+```ts
+import { EmiError, simulateEmi } from "emi-check"
+
+try {
+  await simulateEmi(boardPath, configPath, "full", outputDir)
+} catch (error) {
+  if (!(error instanceof EmiError)) throw error
+  const { error_type, message, property_path } = error.errorData
+  if (error_type === "missing_stackup") {
+    console.error(property_path, message)
+  } else {
+    throw error
+  }
+}
+```
+
+Use the exported `EmiErrorCode` union for branching. The CLI writes `<error_type>: <message>` to stderr and exits with status 1 on failure. A missing stackup produces `missing_stackup: PCB stackup is required for EMI simulation.` Missing model properties use `missing_physical_property`. A disagreement between declared materials and the model uses `conflicting_inputs`.
+
+Structured planner failures carry their original code and optional property path. Subprocess errors can also include `source_number` (one-based), `exit_code` and `diagnostics`. For text-only errors use the stage code such as `planner_failed` or `solver_failed`. The last 16 KiB of solver diagnostics are available on process failure. The complete output remains in `solver.log`.
