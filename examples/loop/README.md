@@ -16,7 +16,7 @@ bun ../../src/cli.ts loop.circuit.json --config ../../runs/fine.json --out ../..
 bun build.ts ../../runs/loop/source-1 ../../runs/fine/source-1
 ```
 
-Open lab.html with WebGL 2 enabled. Drag to rotate, double-click to reset the camera, use left and right arrows for steps and F to cycle frequencies. The instrument, silkscreen annotations and copper relief are illustrations. The pad positions and trace dimensions come from the TSX export. Use matching exports and runs.
+Open lab.html with WebGL 2 enabled. Drag to rotate, double-click to reset the camera, use left and right arrows for steps and F to cycle frequencies. Append `#1` to `#7` to open a step directly. The instrument, silkscreen annotations and copper relief are illustrations. The pad positions and trace dimensions come from the TSX export. Use matching exports and runs.
 
 ## Compare with hardware
 
